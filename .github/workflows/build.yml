@@ -1,0 +1,60 @@
+
+name: Build AuthSessionTest IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show build environment
+        run: |
+          xcodebuild -version
+          swift --version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Prepare application
+        run: |
+          mkdir -p build/Payload/AuthSessionTest.app
+          cp Info.plist build/Payload/AuthSessionTest.app/
+          plutil -lint Info.plist
+
+      - name: Compile arm64 application
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+
+          xcrun --sdk iphoneos swiftc \
+            -sdk "$SDK" \
+            -target arm64-apple-ios17.4 \
+            -swift-version 5 \
+            -parse-as-library \
+            -O \
+            -framework UIKit \
+            -framework AuthenticationServices \
+            AuthSessionTest.swift \
+            -o build/Payload/AuthSessionTest.app/AuthSessionTest
+
+      - name: Verify executable
+        run: |
+          file build/Payload/AuthSessionTest.app/AuthSessionTest
+          chmod +x build/Payload/AuthSessionTest.app/AuthSessionTest
+
+      - name: Package unsigned IPA
+        run: |
+          cd build
+          zip -qry AuthSessionTest.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AuthSessionTest-IPA
+          path: build/AuthSessionTest.ipa
+          if-no-files-found: error
